@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { leerDataMatrix, normalizarCn, fechaGs1, digitoControl, leerCodigo } from '../public/core/codigos.js';
-import { numero, dosisEnTexto, buscar, intencion, mismaDosis } from '../public/core/texto.js';
+import { cantidadTexto, totalTexto, numero, dosisEnTexto, buscar, intencion, mismaDosis } from '../public/core/texto.js';
 import { evaluarLectura, calidadImagen } from '../public/core/lectura.js';
 import { validarLectura, filtrarExplicacion } from '../public/core/contrato.js';
 import * as A from '../public/core/agenda.js';
@@ -222,4 +222,49 @@ test('CIMA: estado, muestra y voz', () => {
     const v = paraVoz(s); assert.ok(v.every(x => x.length <= 225));
     const j = x => x.replace(/\s/g, ''); for (const b of s.bloques) if (b.x) assert.ok(j(v.join('')).includes(j(b.x)));
   }
+});
+
+const variable = (calendario, o) => pauta({ tipo: 'variable', horas: ['18:00'], cantidad: null, calendario, ...o });
+
+test('cantidad variable: sale del calendario y nunca se supone', () => {
+  const p = [variable({ '2026-12-24': 0.75, '2026-12-25': 0 })], d = (f, r = {}) => A.tomasDelDia(f, p, r, en('10:00', f))[0];
+  assert.equal(d('2026-12-24').cantidad, 0.75);
+  assert.equal(d('2026-12-25').estado, 'descanso'); assert.ok(!A.abierta(d('2026-12-25')));
+  assert.equal(d('2026-12-26').estado, 'sin_dosis'); assert.ok(A.abierta(d('2026-12-26')));
+  const ctx = { pautas: p, registros: {}, ahora: en('18:05', '2026-12-26') };
+  assert.equal(A.revisarTomar(d('2026-12-26'), {}, ctx).bloqueo, 'sin_dosis');
+  assert.equal(A.revisarTomar(d('2026-12-25'), {}, ctx).bloqueo, 'descanso');
+  assert.equal(A.posponer(d('2026-12-26'), p, {}, ctx.ahora), null);
+  // El día de descanso se salta: la próxima es el 26, y dice que falta la cantidad.
+  assert.equal(A.proximaToma(p, {}, en('10:00', '2026-12-25')).estado, 'sin_dosis');
+  // Lo ya tomado conserva su cantidad aunque luego cambie el calendario.
+  assert.equal(d('2026-12-24', { 'p|2026-12-24|18:00': { estado: 'tomada', cantidad: 1 } }).cantidad, 1);
+});
+
+test('cantidad variable: huecos, cobertura, envase y texto', () => {
+  const c = { '2026-12-30': 1, '2026-12-31': 0.5, '2027-01-01': 1, '2027-01-03': 1 };
+  assert.equal(A.cubiertoHasta(c, '2026-12-30'), '2027-01-01'); assert.equal(A.cubiertoHasta(c, '2027-01-02'), null);
+  assert.equal(A.huecoEn(c, '2026-12-30'), '2027-01-02'); assert.equal(A.huecoEn({}, '2026-12-30'), '2026-12-30');
+  assert.equal(A.huecoEn({ '2026-12-30': 0 }, '2026-12-30'), null); // 0 = no toca, no es un hueco
+  const hoy = en('09:00', '2026-12-30');
+  assert.equal(S.diasRestantes({ id: 'i', unidades: 1.5 }, [variable(c)], hoy), 2); assert.equal(S.diasRestantes({ id: 'i', unidades: 50 }, [variable(c)], hoy), null);
+  assert.deepEqual([0, 0.25, 0.5, 0.75, 1, 1.25, 2.5, 3].map(n => cantidadTexto(n, 'comprimidos')), ['No toca', 'Un cuarto de comprimido', 'Medio comprimido', 'Tres cuartos de comprimido', '1 comprimido', '1 comprimido y un cuarto', '2 comprimidos y medio', '3 comprimidos']);
+  assert.equal(cantidadTexto(0.5, 'cápsulas'), 'Media cápsula'); assert.equal(cantidadTexto(null, 'comprimidos'), 'Cantidad sin anotar');
+  assert.equal(totalTexto(0.5, { cantidad: 4000, base: 'mcg' }), '2\u00a0mg'); assert.equal(totalTexto(0.75, { cantidad: 1000, base: 'mcg' }), '0,75\u00a0mg');
+  assert.equal(totalTexto(1.5, { cantidad: 50, base: 'mcg' }), '75\u00a0microgramos'); assert.equal(totalTexto(1, null), '');
+});
+
+test('si hace falta: intervalo, máximo en 24 h y misma sustancia en otra caja', () => {
+  const p = { minHoras: 8, max24: 3 }, ev = (h, f = '2026-12-24', principios = ['paracetamol']) => ({ cuando: en(h, f).toISOString(), principios });
+  const r = (xs, h) => A.revisarSiHaceFalta(p, ['paracetamol'], xs, en(h));
+  assert.ok(r([], '10:00').puede);
+  assert.deepEqual([r([ev('08:00')], '15:59').puede, r([ev('08:00')], '16:00').puede], [false, true]);
+  assert.equal(+r([ev('08:00')], '10:00').desde, +en('16:00'));
+  assert.ok(r([ev('08:00', '2026-12-24', ['ibuprofeno'])], '09:00').puede);
+  assert.equal(r([ev('09:00', '2026-12-24', ['paracetamol', 'cafeina'])], '10:00').motivo, 'intervalo'); // antigripal
+  const tres = [ev('23:00', '2026-12-23'), ev('07:00'), ev('15:00')];
+  assert.deepEqual([r(tres, '22:59').puede, r(tres, '23:00').puede], [false, true]);
+  assert.equal(r([ev('23:30', '2026-12-23'), ev('07:00'), ev('15:00')], '23:10').motivo, 'maximo');
+  assert.equal(r([...tres, ev('15:10')], '23:05').puede, false); // ventana móvil, no "por día"
+  assert.equal(+r([...tres, ev('15:10')], '23:05').desde, +en('07:00', '2026-12-25')); // manda el límite que acaba más tarde
 });

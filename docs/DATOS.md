@@ -23,14 +23,22 @@ type Prospecto = { nregistro: string; estado: 'autorizada' | 'suspendida' | 'rev
     bloques: ({ t: 'h' | 'p' | 'li'; x: string; n?: number } | { t: 'tabla' | 'imagen' })[] }[] };
 type Envase = { id: string; med: Medicamento; prospecto?: Prospecto; cambiado?: string; foto: string | null;
   unidades: number | null; caducidad: string | null; lote: string | null };
-type Pauta = { id: string; itemId: string; horas: string[]; dias: number[]; // 0 = domingo
-  cantidad: number; critica: boolean; activa: boolean;
+type Pauta = { id: string; itemId: string;
+  tipo?: 'fija' | 'variable' | 'sihacefalta';     // sin tipo = fija
+  horas: string[]; dias: number[];                // 0 = domingo
+  cantidad: number | null;                         // null si es variable
+  calendario?: Record<string, number>;             // variable: 'AAAA-MM-DD' -> cantidad; 0 = no toca
+  control?: string | null;                         // variable: próximo control
+  minHoras?: number; max24?: number; motivo?: string; // si hace falta
+  critica: boolean; activa: boolean;
   desde: string; hasta: string | null; creada?: string };
 // Clave: `${pautaId}|${fecha}|${hora}`
-type Toma = { estado: 'tomada'; cuando: string; descontado?: number }
+type Toma = { estado: 'tomada'; cuando: string; cantidad: number; descontado?: number }
           | { estado: 'no_tomada'; motivo: string; cuando: string }
           | { pospuestaA: string };
-type Alerta = { tipo: 'critica_sin_confirmar' | 'envase_bajo'; itemId: string }; // calculada, no se guarda
+type Ocasional = { id: string; pautaId: string | null; nombre: string; principios: string[];
+  cantidad: number | null; cuando: string; descontado?: number; exceso?: true }; // se guardan 90 días
+type Alerta = { tipo: 'critica_sin_confirmar' | 'envase_bajo' | 'exceso'; itemId: string }; // calculada, no se guarda
 type Perfil = { nombre: string; alergias: string[] }; // principios activos o familias
 type Familia = { consentimiento: boolean; desde: string | null; contacto: string;
   critica: boolean; minutos: number; envase: boolean };

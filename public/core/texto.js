@@ -56,6 +56,26 @@ export function parecido(palabra, texto) {
   return Math.max(0, ...normalizar(texto).split(' ').map(t => 1 - distancia(p, t) / Math.max(p.length, t.length)));
 }
 
+/** Cantidad en palabras. Con cuartos, porque las hojas de anticoagulante los usan. */
+export function cantidadTexto(n, forma) {
+  if (n == null) return 'Cantidad sin anotar';
+  if (n === 0) return 'No toca';
+  if (forma === 'pluma') return `${String(n).replace('.', ',')} unidades`;
+  const [uno, varios, medio] = { comprimidos: ['comprimido', 'comprimidos', 'medio'], 'cápsulas': ['cápsula', 'cápsulas', 'media'] }[forma] ?? [];
+  if (!uno) return `${String(n).replace('.', ',')} dosis`;
+  const e = Math.floor(n), f = n - e, parte = { 0: '', 0.25: 'un cuarto', 0.5: medio, 0.75: 'tres cuartos' }[f];
+  if (parte === undefined) return `${String(n).replace('.', ',')} ${varios}`;
+  if (!e) return f === 0.5 ? `${medio[0].toUpperCase()}${medio.slice(1)} ${uno}` : `${parte[0].toUpperCase()}${parte.slice(1)} de ${uno}`;
+  return `${e} ${e > 1 ? varios : uno}${parte ? ` y ${parte}` : ''}`;
+}
+
+/** Lo que suma en mg o microgramos, para cotejar con la hoja. Solo si la dosis de la caja es inequívoca. */
+export function totalTexto(n, dosis) {
+  if (!n || dosis?.base !== 'mcg') return '';
+  const t = Math.round(n * dosis.cantidad * 1000) / 1000, es = x => x.toLocaleString('es-ES', { maximumFractionDigits: 3, useGrouping: 'always' });
+  return dosis.cantidad < 1000 ? `${es(t)}\u00a0microgramos` : `${es(t / 1000)}\u00a0mg`;
+}
+
 const RELLENO = new Set('eh el la los las un una de del para con que es este esta esto mi quiero busco buscar pastilla pastillas medicina caja por favor'.split(' '));
 
 /** Búsqueda por nombre o principio activo. Devuelve sugerencias; NUNCA elige por el usuario. */

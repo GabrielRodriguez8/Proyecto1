@@ -26,6 +26,8 @@ En un móvil la cámara exige HTTPS: despliega `server.mjs` detrás de un proxy 
 |---|---|
 | Agenda, posponer con límite, deshacer, doble toma bloqueada | Funciona |
 | Semáforo de lectura, códigos EAN-13 y DataMatrix, dosis | Funciona, con pruebas |
+| Cantidad distinta cada día (hoja de anticoagulante) | Funciona. Sin dato para un día, no supone nada |
+| Tomas "si hace falta" | Funciona: tiempo mínimo, máximo en 24 horas y misma sustancia en otras cajas |
 | Botiquín: repetidas, alergias, caducidad, envase | Funciona |
 | Interacciones | Funciona, con una lista de ejemplo de 5 parejas |
 | Datos cifrados en el aparato y uso sin conexión | Funciona |

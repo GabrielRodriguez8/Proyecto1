@@ -26,8 +26,13 @@ Marcado: comprobado de forma automática en este prototipo. Sin marcar: pendient
 - [ ] Interacciones y duplicidades desde una base clínica mantenida, no la lista de ejemplo
 - [ ] Alergias cruzadas (la lista de familias actual es mínima)
 - [ ] Límites de posponer y de "muy tarde", por medicamento cuando haga falta
-- [ ] Pautas variables, como los anticoagulantes con cantidad distinta cada día (**ahora no se admiten**)
-- [ ] Pautas "si hace falta", con intervalo mínimo entre tomas (**ahora no se admiten**)
+- [x] Pauta variable: día sin cantidad, día de descanso, huecos y fin del calendario
+- [x] "Si hace falta": espera mínima, máximo en 24 horas y misma sustancia en otra caja
+- [ ] Un servicio de hematología revisa la pantalla de cantidades con hojas reales
+- [ ] Anticoagulante que combina cajas de 1 mg y 4 mg el mismo día (**ahora no se admite**)
+- [ ] Varias tomas al día con cantidad distinta, como algunas insulinas (**ahora no se admite**)
+- [ ] Máximo en mg al día, no solo en número de tomas
+- [ ] Confirmar el teléfono de Toxicología y adaptarlo si se usa fuera de España
 - [ ] Procedimiento para retirar un texto erróneo y avisar a quien lo vio
 
 ## Accesibilidad

@@ -19,13 +19,15 @@ export function tomasDelDia(fecha, pautas, registros, ahora = new Date()) {
     .flatMap(p => p.horas.map(hora => {
       const id = `${p.id}|${fecha}|${hora}`, r = registros[id] ?? {}, prevista = aFecha(fecha, hora);
       const cuando = r.pospuestaA ? new Date(r.pospuestaA) : prevista;
-      const estado = r.estado ?? (ahora - prevista > LIMITES.atrasadaMin * 6e4 && ahora >= cuando ? 'atrasada' : r.pospuestaA ? 'pospuesta' : 'pendiente');
-      return { id, pauta: p, itemId: p.itemId, fecha, hora, prevista, cuando, estado, registro: r, franja: franja(hora) };
+      // Pauta variable: la cantidad sale SOLO del calendario copiado. Sin dato no se supone nada.
+      const cantidad = r.estado === 'tomada' && r.cantidad != null ? r.cantidad : p.tipo === 'variable' ? p.calendario[fecha] ?? null : p.cantidad;
+      const estado = r.estado ?? (cantidad === null ? 'sin_dosis' : cantidad === 0 ? 'descanso' : ahora - prevista > LIMITES.atrasadaMin * 6e4 && ahora >= cuando ? 'atrasada' : r.pospuestaA ? 'pospuesta' : 'pendiente');
+      return { id, pauta: p, cantidad, itemId: p.itemId, fecha, hora, prevista, cuando, estado, registro: r, franja: franja(hora) };
     })).filter(t => !t.pauta.creada || t.prevista >= new Date(t.pauta.creada)) // Lo anterior al alta no es un olvido.
     .sort((a, b) => a.prevista - b.prevista);
 }
 
-export const abierta = t => !['tomada', 'no_tomada'].includes(t.estado);
+export const abierta = t => !['tomada', 'no_tomada', 'descanso'].includes(t.estado);
 
 /** Próxima toma. Mira también ayer (una toma de las 23:30 sigue pendiente a las 00:05) y los 7 días siguientes. */
 export function proximaToma(pautas, registros, ahora = new Date()) {
@@ -53,6 +55,7 @@ export function siguienteDeLaPauta(t, pautas, registros, ahora) {
  */
 export function revisarTomar(t, item, { pautas, registros, ahora = new Date(), caducado = false }) {
   if (t.estado === 'tomada') return { bloqueo: 'ya_tomada' };
+  if (t.estado === 'sin_dosis' || t.estado === 'descanso' || t.cantidad == null) return { bloqueo: t.estado === 'descanso' ? 'descanso' : 'sin_dosis' };
   if (caducado) return { bloqueo: 'caducado' };
   if (t.prevista - ahora > LIMITES.adelantoMin * 6e4) return { aviso: 'muy_pronto' };
   const sig = siguienteDeLaPauta(t, pautas, registros, ahora), retraso = ahora - t.prevista;
@@ -62,7 +65,7 @@ export function revisarTomar(t, item, { pautas, registros, ahora = new Date(), c
 
 /** Posponer 15 minutos, como mucho hasta 60 min después de la hora prevista y nunca más allá de la siguiente toma. */
 export function posponer(t, pautas, registros, ahora = new Date()) {
-  if (!abierta(t)) return null;
+  if (!abierta(t) || t.estado === 'sin_dosis') return null;
   const nueva = new Date(Math.max(+ahora, +t.cuando) + LIMITES.posponerMin * 6e4);
   const sig = siguienteDeLaPauta(t, pautas, registros, ahora);
   if (nueva - t.prevista > LIMITES.posponerMax * 6e4 || (sig && nueva >= sig.prevista)) return null;
@@ -72,3 +75,31 @@ export function posponer(t, pautas, registros, ahora = new Date()) {
 /** Tomas críticas sin confirmar para el cuidador. */
 export const criticasSinConfirmar = (tomas, minutos, ahora = new Date()) =>
   tomas.filter(t => t.pauta.critica && abierta(t) && ahora - t.prevista >= minutos * 6e4);
+
+/** Último día con cantidad anotada seguido desde `hoy` (null si ni siquiera hay para hoy). */
+export function cubiertoHasta(calendario, hoy) {
+  let f = hoy, ultimo = null;
+  while (calendario[f] != null) { ultimo = f; f = sumarDias(f, 1); }
+  return ultimo;
+}
+
+/** Primer hueco entre el primer día y el último anotado: casi siempre es un descuido al copiar. */
+export function huecoEn(calendario, desde) {
+  const fin = Object.keys(calendario).filter(f => f >= desde && calendario[f] != null).sort().at(-1);
+  if (!fin) return desde;
+  for (let f = desde; f <= fin; f = sumarDias(f, 1)) if (calendario[f] == null) return f;
+  return null;
+}
+
+/**
+ * Medicina "solo si hace falta". Cuenta CUALQUIER toma con el mismo principio activo, de esta caja o de otra,
+ * con horario o sin él. `pauta.minHoras` y `pauta.max24` se copian de la receta: no hay valores por defecto.
+ */
+export function revisarSiHaceFalta(pauta, principios, eventos, ahora = new Date()) {
+  const H = 36e5, xs = eventos.filter(e => e.principios.some(p => principios.includes(p))).map(e => ({ ...e, t: +new Date(e.cuando) })).sort((a, b) => b.t - a.t);
+  const en24 = xs.filter(e => ahora - e.t < 24 * H), libre = [];
+  if (xs[0] && ahora - xs[0].t < pauta.minHoras * H) libre.push(['intervalo', xs[0].t + pauta.minHoras * H]);
+  if (en24.length >= pauta.max24) libre.push(['maximo', en24[pauta.max24 - 1].t + 24 * H]);
+  const [motivo, desde] = libre.sort((a, b) => b[1] - a[1])[0] ?? [];
+  return { puede: !motivo, motivo: motivo ?? null, desde: desde ? new Date(desde) : null, ultima: xs[0] ?? null, en24: en24.length };
+}

@@ -1,5 +1,5 @@
 // Comprobaciones del botiquín. Avisan para consultar; nunca indican cambiar un tratamiento.
-import { fechaLocal, diasEntre } from './agenda.js';
+import { fechaLocal, diasEntre, sumarDias } from './agenda.js';
 
 const activos = b => b.filter(x => !x.archivado);
 
@@ -28,8 +28,14 @@ export function estadoCaducidad(caducidad, ahora = new Date(), aviso = 30) {
 }
 
 /** Días de envase que quedan, o null si no se sabe. */
-export function diasRestantes(item, pautas) {
+export function diasRestantes(item, pautas, ahora = new Date()) {
   if (item.unidades == null) return null;
+  const v = pautas.find(p => p.itemId === item.id && p.activa && p.tipo === 'variable');
+  if (v) { // Solo se afirma lo que cubre el calendario copiado.
+    let quedan = item.unidades, d = 0;
+    for (let f = fechaLocal(ahora); v.calendario[f] != null; f = sumarDias(f, 1), d++) if ((quedan -= v.calendario[f]) < 0) return d;
+    return null;
+  }
   const alDia = pautas.filter(p => p.itemId === item.id && p.activa)
     .reduce((s, p) => s + p.horas.length * p.cantidad * (p.dias.length / 7), 0);
   return alDia ? Math.floor(item.unidades / alDia) : null;

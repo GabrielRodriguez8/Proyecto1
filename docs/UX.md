@@ -30,6 +30,24 @@ Orden: fecha y Ajustes · tarjeta de próxima toma · día por franjas.
 
 Contra el temblor: tras "Tomada" aparece una pantalla intermedia y se ignoran toques durante 0,9 segundos. Un doble toque no puede marcar dos medicinas.
 
+**Solo si te hace falta**, bajo la tarjeta: "Ya podrías tomarla" o "Todavía no: hoy a las 18:00". Al tocar:
+
+| Situación | Texto exacto |
+|---|---|
+| Se puede | "¿La vas a tomar ahora?" · última vez · "En 24 horas: 1 de 3" · "Sí, anotar que la tomo" |
+| Aún no | "Todavía no" · "Podrás desde hoy a las 18:00" · "Entendido, espero" · "Ya la he tomado" |
+| Tomó de más | "Has tomado más de lo que dice tu receta. Llama ahora a Toxicología…" |
+
+**Cantidad que cambia cada día**
+
+| Situación | Texto exacto |
+|---|---|
+| Tarjeta | "Tres cuartos de comprimido (0,75 mg)" |
+| Sin dato | "No sé cuánto te toca hoy. Mira tu hoja de control." · "Anotar cantidades" |
+| Descanso | "Hoy no toca" |
+| Al copiar | Un desplegable por día: "Sin anotar", "No toca", "Un cuarto"… y debajo "Son 0,25 mg" |
+| Antes de guardar | Lista de todos los días y casilla "He comparado cada día con mi hoja" |
+
 ## 2. Leer
 
 Orden: instrucción · cámara 4:3 con marco amarillo de 5 px · guía en una línea · linterna · "Escribir o decir el nombre".

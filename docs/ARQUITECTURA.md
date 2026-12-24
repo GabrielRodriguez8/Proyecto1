@@ -43,6 +43,23 @@ Reglas que no se negocian (cada una tiene prueba en `test/`):
 5. Si el resultado incumple el contrato, se convierte en rojo.
 6. Ni el verde se guarda sin que la persona confirme.
 
+## Tipos de pauta
+
+| Tipo | De dónde sale la cantidad | Qué impide |
+|---|---|---|
+| Fija | Receta | Doble toma, muy pronto, muy tarde |
+| Variable | Calendario copiado de la hoja, día a día | Marcar como tomado un día sin cantidad |
+| Si hace falta | Receta, con espera mínima y máximo en 24 horas | Tomarla antes de tiempo sin avisar |
+
+- **La app nunca calcula ni prolonga una cantidad variable.** Si se acaba el calendario, dice "No sé cuánto te toca" y no ofrece "Tomada". Avisa 2 días antes.
+- "No toca" (0) y "sin anotar" (vacío) son cosas distintas. Un hueco entre dos días anotados no se puede guardar.
+- Junto a la cantidad se muestran los mg que suma, para detectar que la hoja habla de otra caja (1 mg y 4 mg).
+- Lo ya tomado guarda su cantidad: cambiar el calendario no reescribe el pasado.
+- "Si hace falta" cuenta **cualquier toma con el mismo principio activo**, también de otra marca o con horario, y al revés. Son 24 horas seguidas, no "por día".
+- Los límites se copian de la receta y son obligatorios: no hay valores por defecto.
+- Si la persona ya tomó de más, se puede anotar: ocultarlo sería peor. Entonces se muestra Toxicología (91 562 04 20) y el 112, y el familiar lo vería.
+- Al quitar una medicina, sus tomas de las últimas 24 horas siguen contando.
+
 ## Lo que enseñaron las fichas reales de CIMA
 
 - `principiosActivos.cantidad` puede ser el peso de la sal: 573,96 mg en una caja de 500 mg. **No se usa como dosis**; se lee del nombre.
@@ -108,7 +125,7 @@ Son datos de salud (artículo 9 del RGPD): hace falta consentimiento explícito 
 ## Orden de trabajo
 
 1. Probar con 5 a 8 personas mayores este prototipo, antes de añadir nada.
-2. Pautas que cambian cada día (anticoagulantes) y tomas "si hace falta".
+2. Leer la hoja de control con la cámara, con la misma revisión día a día.
 3. Empaquetar con Capacitor: alarmas nativas, ML Kit para código y OCR.
 4. Calibrar umbrales con fotos reales.
 5. Resúmenes de prospecto revisados.
