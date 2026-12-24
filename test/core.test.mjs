@@ -8,6 +8,8 @@ import * as A from '../public/core/agenda.js';
 import * as S from '../public/core/seguridad.js';
 import { desdeCima } from '../public/core/cima.js';
 import { readFileSync } from 'node:fs';
+import { aBloques, montarProspecto, preguntarProspecto, estadoCima, paraVoz } from '../public/core/prospecto.js';
+import { MUESTRA } from '../public/data/muestra.js';
 import { CATALOGO, CASOS, INTERACCIONES } from '../public/data/demo.js';
 
 const ean = cn => { const c = '847000' + cn; return c + digitoControl(c); };
@@ -169,4 +171,55 @@ test('calidad de imagen: detecta oscuridad, desenfoque y reflejo', () => {
   assert.ok(img((x, y) => y < 10 ? 255 : 120).reflejo);
   const buena = img((x, y) => (x >> 2) + (y >> 2) & 1 ? 200 : 60);
   assert.ok(!buena.oscura && !buena.borrosa && !buena.reflejo);
+});
+
+const PROS = JSON.parse(readFileSync(new URL('./fixtures/prospectos-2026-12-24.json', import.meta.url)));
+const pros = n => montarProspecto({ nregistro: n, docs: [], estado: {} }, PROS.find(x => x.nregistro === n).secciones, '2026-12-24');
+
+test('prospecto: el texto coincide letra por letra con el HTML de CIMA', () => {
+  const junto = t => t.normalize('NFKD').replace(/[\s•·▪◦–-]/g, '');
+  const ent = t => t.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  let n = 0;
+  for (const p of PROS) for (const s of p.secciones) {
+    const original = junto(ent(s.contenido.replace(/<table[\s\S]*?<\/table>/gi, '').replace(/<span[^>]*wingdings[^>]*>[^<]*<\/span>/gi, '').replace(/<[^>]+>/g, '')));
+    const nuestro = junto(aBloques(s.contenido).map(b => b.x ?? '').join(''));
+    assert.equal(nuestro, original, `${p.nregistro} sección ${s.seccion}`); n += nuestro.length;
+  }
+  assert.ok(n > 50000);
+});
+
+test('prospecto: trampas que cambiarían el sentido', () => {
+  assert.equal(aBloques('<p>10<sup>6</sup> y 5 mg/m<span style="vertical-align:super">2</span></p>')[0].x, '10⁶ y 5 mg/m²');
+  assert.deepEqual(aBloques('<p>Antes</p><table><tr><td><p>75</p></td><td>200 mg</td></tr></table><p>Después</p>').map(b => b.x ?? b.t), ['Antes', 'tabla', 'Después']);
+  assert.deepEqual(aBloques('<ol start="3"><li><p>Lávese</p><p>Séquese</p></li><li>Abra</li></ol>'), [{ t: 'li', x: 'Lávese', n: 3 }, { t: 'p', x: 'Séquese' }, { t: 'li', x: 'Abra', n: 4 }]);
+  assert.deepEqual(aBloques('<p><strong>Si pesa &lt; 40 kg</strong></p><script>alert(1)</script>'), [{ t: 'h', x: 'Si pesa < 40 kg' }]);
+  assert.equal(aBloques('<p>si pesa < 40 kg</p>')[0].x, 'si pesa < 40 kg');
+  assert.deepEqual(aBloques('<p>Paso 1<img src="data:x"></p>').map(b => b.t), ['h', 'imagen'].map((t, i) => i ? t : 'p'));
+  assert.deepEqual(montarProspecto({ nregistro: '1' }, { error: 'No existen secciones' }, '').secciones, []);
+});
+
+test('prospecto: preguntas con cita literal y su contexto', () => {
+  const textos = n => pros(n).secciones.flatMap(s => s.bloques.map(b => b.x));
+  for (const [n, q] of [['64014', '¿va antes de comer?'], ['58994', '¿puedo beber alcohol?'], ['81482', '¿estoy embarazada?']]) {
+    const { trozos } = preguntarProspecto(pros(n), q, intencion(q)); assert.ok(trozos.length, q);
+    for (const t of trozos) for (const x of [t.x, ...t.contexto]) assert.ok(textos(n).includes(x));
+  }
+  const primero = (n, q) => { const t = preguntarProspecto(pros(n), q, intencion(q)).trozos[0]; return [...t.contexto, t.x].join(' '); };
+  assert.match(primero('58994', '¿puedo beber alcohol?'), /Debe evitar el consumo de alcohol/);
+  assert.match(primero('81482', '¿estoy embarazada?'), /[Ee]mbaraz/); assert.match(primero('58994', 'me he olvidado una dosis'), /olvid/);
+  const r = preguntarProspecto({ secciones: [{ seccion: '2', bloques: [{ t: 'h', x: 'No tome X:' }, { t: 'li', x: 'si está embarazada' }] }] }, 'embarazada', null);
+  assert.deepEqual(r.trozos[0].contexto, ['No tome X:']);
+  assert.deepEqual(preguntarProspecto(pros('58994'), 'televisión', null).trozos, []);
+  assert.deepEqual(preguntarProspecto(pros('58994'), 'puedo tomar esto', null).trozos, []);
+});
+
+test('CIMA: estado, muestra y voz', () => {
+  const t = Date.UTC(2026, 11, 24);
+  assert.equal(estadoCima({ aut: 1, susp: 1570744800000 }, t), 'suspendida'); assert.equal(estadoCima({ aut: 1, rev: 1646925033000 }, t), 'revocada');
+  assert.equal(estadoCima({ aut: 1, rev: t + 1 }, t), 'autorizada'); assert.equal(estadoCima(undefined, t), 'autorizada');
+  assert.equal(MUESTRA.prospecto.nregistro, MUESTRA.med.fuente.nregistro);
+  for (const s of MUESTRA.prospecto.secciones) {
+    const v = paraVoz(s); assert.ok(v.every(x => x.length <= 225));
+    const j = x => x.replace(/\s/g, ''); for (const b of s.bloques) if (b.x) assert.ok(j(v.join('')).includes(j(b.x)));
+  }
 });

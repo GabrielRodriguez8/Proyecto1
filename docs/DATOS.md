@@ -17,7 +17,11 @@ type Medicamento = {
   fuente: { tipo: 'demo' | 'cima'; consultado: string; nregistro?: string;
             prospecto?: string; fechaProspecto?: number | null };
 };
-type Envase = { id: string; med: Medicamento; foto: string | null;
+type Prospecto = { nregistro: string; estado: 'autorizada' | 'suspendida' | 'revocada';
+  fecha: number | null; consultado: string;
+  secciones: { seccion: string; titulo: string;
+    bloques: ({ t: 'h' | 'p' | 'li'; x: string; n?: number } | { t: 'tabla' | 'imagen' })[] }[] };
+type Envase = { id: string; med: Medicamento; prospecto?: Prospecto; cambiado?: string; foto: string | null;
   unidades: number | null; caducidad: string | null; lote: string | null };
 type Pauta = { id: string; itemId: string; horas: string[]; dias: number[]; // 0 = domingo
   cantidad: number; critica: boolean; activa: boolean;

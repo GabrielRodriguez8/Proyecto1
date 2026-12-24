@@ -31,9 +31,11 @@ En un móvil la cámara exige HTTPS: despliega `server.mjs` detrás de un proxy 
 | Datos cifrados en el aparato y uso sin conexión | Funciona |
 | Leer en voz alta y dictado | Depende del navegador |
 | Cámara, linterna y código de barras | Escrito para navegadores con `BarcodeDetector`; **sin probar en un móvil real** |
-| Consulta a CIMA por código nacional | Funciona. Probada con el servicio real el 24-12-2026. Muestra datos y enlace al prospecto, no un resumen |
+| Consulta a CIMA por código nacional | Funciona. Probada con el servicio real el 24-12-2026 |
+| Prospecto oficial | Funciona: texto literal por partes, voz, sin conexión y preguntas respondidas con citas. Tablas y dibujos solo en el original |
+| Medicinas suspendidas o revocadas | Avisa, según CIMA |
 | OCR del texto de la caja | **Simulado**. Se conecta en `lectorTexto` (`public/app.js`) |
-| Resumen del prospecto con LLM | **No conectado**. Existen el contrato y el filtro de citas |
+| Resumen del prospecto con LLM | **No conectado**. En su lugar se muestra el prospecto literal. Existen el contrato y el filtro de citas |
 | Avisos con la app cerrada | **No**. Requiere la app nativa |
 | Envío a la familia | **No**. Solo se ve cómo quedaría |
 
@@ -48,6 +50,6 @@ En un móvil la cámara exige HTTPS: despliega `server.mjs` detrás de un proxy 
 
 - `public/core/`: reglas puras, sin pantalla ni red. Es lo que hay que revisar con más cuidado.
 - `public/app.js`: pantallas y acciones. `public/store.js`: almacén cifrado.
-- `public/data/demo.js`: catálogo ficticio y casos de escaneo.
-- `server.mjs`: sirve la app y consulta CIMA. Solo recibe el código nacional.
+- `public/data/demo.js`: catálogo ficticio y casos de escaneo. `muestra.js`: ficha y prospecto reales de Eutirox, copiados de CIMA el 24-12-2026.
+- `server.mjs`: sirve la app y consulta CIMA. Solo recibe el código nacional o el número de registro.
 - `public/fonts/`: Atkinson Hyperlegible, con su licencia.

@@ -1,7 +1,7 @@
 // Sin conexión: la app entera queda guardada. Red primero para no servir una versión vieja; si falla, la copia.
-const CACHE = 'medicinas-v1';
-const FICHEROS = ['./', 'index.html', 'styles.css', 'app.js', 'store.js', 'icono.svg', 'manifest.webmanifest', 'data/demo.js',
-  ...['codigos', 'texto', 'contrato', 'lectura', 'seguridad', 'agenda', 'cima'].map(f => `core/${f}.js`),
+const CACHE = 'medicinas-v2';
+const FICHEROS = ['./', 'index.html', 'styles.css', 'app.js', 'store.js', 'icono.svg', 'manifest.webmanifest', 'data/demo.js', 'data/muestra.js',
+  ...['codigos', 'texto', 'contrato', 'lectura', 'seguridad', 'agenda', 'cima', 'prospecto'].map(f => `core/${f}.js`),
   ...['400', '700'].map(p => `fonts/atkinson-hyperlegible-latin-${p}-normal.woff2`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHEROS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

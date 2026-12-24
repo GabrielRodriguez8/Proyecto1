@@ -76,7 +76,7 @@ export function intencion(pregunta) {
   const reglas = [
     ['somnolencia', /suen|dorm|conduc|coche|somnol|adormil/], ['comida', /comer|comida|ayun|desayun|estomago|cena/],
     ['partir', /partir|parti|mitad|trocear|machac|tritur|abrir la capsula/], ['sol', /\bsol\b|solar|playa|broncea/],
-    ['nevera', /nevera|frigo|frio|conserv|guardar/], ['paraQue', /para que|sirve|que es/],
+    ['nevera', /nevera|frigo|frio|conserv|guardar/], ['alcohol', /alcohol|\bvino|cerveza|copa/], ['paraQue', /para que|sirve|que es/],
   ];
   return reglas.find(([, r]) => r.test(q))?.[0] ?? null;
 }

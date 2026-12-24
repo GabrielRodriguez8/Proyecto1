@@ -2,7 +2,9 @@ import { CATALOGO, CASOS, INTERACCIONES } from './data/demo.js';
 import { evaluarLectura, calidadImagen, MOTIVOS } from './core/lectura.js';
 import { leerCodigo, normalizarCn } from './core/codigos.js';
 import { buscar, intencion } from './core/texto.js';
-import { pedirCima } from './core/cima.js';
+import { pedirCima, pedirProspecto } from './core/cima.js';
+import { TITULOS, preguntarProspecto, paraVoz } from './core/prospecto.js';
+import { MUESTRA } from './data/muestra.js';
 import * as A from './core/agenda.js';
 import * as S from './core/seguridad.js';
 import { abrir, guardar } from './store.js';
@@ -46,10 +48,13 @@ function ejemplo() {
   mas('000106', ['08:00'], 1, false, 22, A.sumarDias(hoy, 400)); mas('000109', ['09:00'], 1, false, 5, A.sumarDias(hoy, 21));
   mas('000102', ['14:00', '22:00'], 1, false, 31, A.sumarDias(hoy, 300)); mas('000107', ['18:00'], 1, true, 40, A.sumarDias(hoy, 500));
   mas('000105', null, 0, false, 12, A.sumarDias(hoy, -40));
+  conMuestra(s);
   // Lo anterior a la hora actual aparece ya anotado, para abrir la app "a mitad de día".
   for (const f of [A.sumarDias(hoy, -1), hoy]) for (const t of A.tomasDelDia(f, s.pautas, {})) if (Date.now() - t.prevista > 25 * 6e4) s.registros[t.id] = { estado: 'tomada', cuando: t.prevista.toISOString() };
   return s;
 }
+/** Una medicina real en los datos de ejemplo, para ver un prospecto oficial sin conexión. */
+function conMuestra(x) { if (!x.items.some(i => i.id === 'muestra')) x.items.push({ id: 'muestra', med: MUESTRA.med, prospecto: MUESTRA.prospecto, foto: null, unidades: null, caducidad: null, lote: null }); x.muestra = true; }
 let s, ui = { p: 'hoy', pila: [] }, borrador = null, camara = null, persistente = true;
 const item = id => s.items.find(i => i.id === id);
 const pautaDe = id => { const hoy = A.fechaLocal(new Date()); return s.pautas.filter(p => p.itemId === id && p.activa && (!p.hasta || p.hasta > hoy)).at(-1); };
@@ -78,6 +83,7 @@ function pintar(foco = false) {
   $('#main').innerHTML = (s.demo && esRaiz ? '<p class="demo">Datos de ejemplo. No la uses para medicarte.</p>' : '') + (persistente ? '' : aviso('ojo', 'Aquí no se guarda nada', 'Este navegador no deja guardar datos. Al cerrar se perderán.')) + VISTAS[ui.p](ui.d);
   if (foco) { scrollTo(0, 0); const h = $('#main h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
   if (ui.p === 'leer') iniciarCamara();
+  if (ui.p === 'ficha' && foco) traerProspecto(ui.d);
 }
 function dialogo(titulo, cuerpo, acciones, cls = '') {
   const d = $('#dialogo'); d.className = cls;
@@ -171,13 +177,13 @@ const VISTAS = {
   ficha(id) {
     const i = item(id), m = i.med, n = m.info, e = S.estadoCaducidad(i.caducidad), p = pautaDe(id), q = S.diasRestantes(i, p ? [p] : []);
     const adv = n ? [n.ayunas && ['ojo', 'Antes de comer', n.comida], n.sueno && ['ojo', 'Da sueño', 'No conduzcas si te adormila. Cuidado con las caídas.'], n.sol && ['ojo', 'Cuidado con el sol', 'Usa protección y evita el sol fuerte.'], n.nevera && ['ojo', 'Nevera', n.nevera], ['info', 'Partir la pastilla', n.partir ?? 'No la partas sin preguntar antes en la farmacia.']].filter(Boolean).filter(a => m.forma !== 'pluma' || a[1] !== 'Partir la pastilla') : [];
-    return `<h1>${nombreLargo(m)}</h1>${e.estado === 'caducado' ? aviso('mal', 'CADUCADA', `Caducó el ${fechaCorta(i.caducidad)}. No la tomes. Llévala a la farmacia.`) : e.estado === 'pronto' ? aviso('ojo', 'Caduca pronto', `El ${fechaCorta(i.caducidad)}.`) : ''}
+    return `<h1>${nombreLargo(m)}</h1>${avisoEstado(m)}${e.estado === 'caducado' ? aviso('mal', 'CADUCADA', `Caducó el ${fechaCorta(i.caducidad)}. No la tomes. Llévala a la farmacia.`) : e.estado === 'pronto' ? aviso('ojo', 'Caduca pronto', `El ${fechaCorta(i.caducidad)}.`) : ''}
       ${i.foto ? `<img class="foto" src="${esc(i.foto)}" alt="Tu foto de la caja">` : ''}${datosMed(m)}
       ${n ? `<h2>En 10 segundos</h2><p class="dato" style="font-weight:400">${esc(n.para)} ${esc(n.como)}</p>
-        <div class="fila">${btn('leervoz', 'Leer en voz alta', { cls: 'pri', d: id, icono: 'voz', mas: 'id="b-voz"' })}${btn('pausa', 'Pausa', { mas: 'id="b-pausa" hidden' })}</div><p id="voz-est" role="status"></p>
+        ${botonVoz(id, 'pri')}
         <h2>Avisos</h2>${adv.map(a => aviso(a[0], a[1], esc(a[2]))).join('')}
         ${[['Para qué sirve', n.para], ['Cómo se suele tomar', n.como], ['Cuidado con…', n.cuidado], ['Cuándo consultar', n.consultar]].map(([t, x]) => `<h2>${t}</h2><p>${esc(x)}</p>`).join('')}`
-      : (m.conduc ? aviso('ojo', 'Puede afectar al conducir', 'Lo avisa la ficha oficial. Pregunta antes de coger el coche.') : '') + aviso('ojo', 'Sin resumen revisado', 'No tenemos una explicación comprobada de esta medicina. Lee el prospecto oficial o pregunta en la farmacia.')}
+      : (m.conduc ? aviso('ojo', 'Puede afectar al conducir', 'Lo avisa la ficha oficial. Pregunta antes de coger el coche.') : '') + `<div id="prospecto">${vistaProspecto(i)}</div>`}
       <h2>¿Tienes una duda?</h2><label for="duda">Por ejemplo: ¿esto da sueño?</label><input id="duda" autocomplete="off"><div class="acc fila">${btn('preguntar', 'Preguntar', { cls: 'pri', d: id })}${btn('dictar', 'Decirlo', { icono: 'mic', d: 'duda' })}</div><p id="dictado" role="status"></p><div id="respuesta" aria-live="polite"></div>
       <h2>Tu caja</h2><p>${p ? `${cantidadTexto(p.cantidad, m.forma)} a las ${p.horas.map(h => h.replace(/^0/, '')).join(' y a las ')}.` : 'Sin horario.'} ${i.unidades != null ? `Quedan ${String(i.unidades).replace('.', ',')}${q != null ? `, para unos ${q} días` : ''}.` : ''} ${i.caducidad ? `Caduca el ${fechaCorta(i.caducidad)}.` : 'Caducidad sin anotar.'}</p>
       <div class="acc">${btn('editar', p ? 'Cambiar horario' : 'Poner horario o caducidad', { d: id })}<label class="btn" for="foto" style="margin:0">${i.foto ? 'Cambiar la foto' : 'Hacer foto de la caja'}</label><input id="foto" class="oculto" type="file" accept="image/*" capture="environment" data-item="${esc(id)}">${btn('borrar', 'Quitar esta medicina', { cls: 'mal', d: id })}</div>
@@ -211,6 +217,40 @@ const VISTAS = {
       <h2>Borrar</h2><div class="acc">${s.demo ? btn('empezar', 'Quitar los ejemplos y empezar vacío') : ''}${btn('borrartodo', 'Borrar todos mis datos', { cls: 'mal' })}</div><p>Tus datos están solo en este aparato, cifrados.</p>${PIE}`;
   },
 };
+const avisoEstado = m => ['revocada', 'suspendida'].includes(m.estado) ? aviso('mal', m.estado === 'revocada' ? 'Ya no está autorizada' : 'Autorización suspendida', 'Lo dice la lista oficial (CIMA). Habla con tu médico o farmacéutico antes de tomarla. No la dejes por tu cuenta.') : '';
+const botonVoz = (d, cls = '') => `<div class="fila">${btn('leervoz', 'Leer en voz alta', { cls, d, icono: 'voz' })}${btn('pausa', 'Pausa', { mas: 'hidden' })}</div>`;
+const fechaMs = n => new Date(n).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+// Solo cambia dónde se corta la línea: la cifra va siempre con su unidad.
+const unida = x => esc(x).replace(/(\d) (?=(mg|g|mcg|µg|microgramos|miligramos|gramos|ml|unidades|comprimidos?|cápsulas?|horas|días)\b)/g, '$1\u00a0');
+/** Texto literal del prospecto, por secciones. Tablas y dibujos se señalan, no se aplanan. */
+function vistaProspecto(i) {
+  const p = i.prospecto, url = i.med.fuente.prospecto, enlace = url ? `<p><a href="${esc(url)}" target="_blank" rel="noopener">Abrir el prospecto oficial completo</a></p>` : '';
+  if (!p) return ui.cargando === i.id ? '<p role="status">Trayendo el prospecto oficial…</p>' : aviso('ojo', 'No tengo el prospecto', 'Necesito conexión para traerlo. Mientras tanto, pregunta en tu farmacia.') + btn('traer', 'Intentarlo otra vez', { d: i.id }) + enlace;
+  if (!p.secciones.length) return aviso('ojo', 'Prospecto sin texto', 'La lista oficial no lo ofrece por partes. Ábrelo completo o pregunta en tu farmacia.') + enlace;
+  const bloque = b => b.t === 'h' ? `<h3>${unida(b.x)}</h3>` : b.t === 'p' ? `<p>${unida(b.x)}</p>` : b.t === 'li' ? `<p class="punto"><span aria-hidden="${!b.n}">${b.n ? b.n + '.' : '•'}</span><span>${unida(b.x)}</span></p>`
+    : `<p class="falta">${b.t === 'tabla' ? 'Aquí hay una tabla.' : 'Aquí hay un dibujo.'} ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">Verlo en el prospecto oficial</a>` : 'Mírala en el prospecto de papel.'}</p>`;
+  return `<h2>Prospecto oficial</h2><p>Es el texto de la Agencia Española de Medicamentos, sin cambiar.${p.fecha ? ` Versión del ${fechaMs(p.fecha)}.` : ''}</p>
+    ${i.cambiado && Date.now() - new Date(i.cambiado) < 30 * 864e5 ? aviso('ojo', 'El prospecto ha cambiado', `Hay una versión nueva desde el ${fechaMs(i.cambiado)}. Si tienes dudas, pregunta en tu farmacia.`) : ''}
+    ${p.secciones.map(x => `<details ${x.seccion === '1' ? 'open' : ''}><summary>${TITULOS[x.seccion]}</summary>${botonVoz(`${i.id}#${x.seccion}`)}${x.seccion === '3' ? aviso('ojo', 'Sigue tu receta', 'Las cantidades de este texto son generales. La tuya es la que te dio tu médico.') : ''}<div class="lit">${x.bloques.map(bloque).join('')}</div></details>`).join('')}${enlace}`;
+}
+/** Trae o renueva el prospecto (cada 7 días). Si falla, se queda el guardado. */
+async function traerProspecto(id) {
+  const i = item(id), f = i?.med.fuente; if (f?.tipo !== 'cima' || !f.nregistro || ui.cargando === id) return;
+  if (i.prospecto && Date.now() - new Date(i.prospecto.consultado) < 7 * 864e5) return;
+  ui.cargando = id; if (!i.prospecto && $('#prospecto')) $('#prospecto').innerHTML = vistaProspecto(i);
+  let p = null, antes = i.med.estado;
+  try { p = await pedirProspecto(f.nregistro); } catch { /* se avisa en pantalla si no hay copia */ }
+  ui.cargando = null;
+  if (!s.items.includes(i)) return; // Se quitó mientras llegaba.
+  if (p) {
+    if (i.prospecto?.fecha && p.fecha && p.fecha > i.prospecto.fecha) i.cambiado = new Date().toISOString();
+    if (p.secciones.length || !i.prospecto) i.prospecto = p;
+    i.med.estado = p.estado; salvar();
+  }
+  if (ui.p !== 'ficha' || ui.d !== id || voz) return;
+  if (p && p.estado !== antes) return pintar();
+  if ($('#prospecto') && !$('#prospecto').contains(document.activeElement)) $('#prospecto').innerHTML = vistaProspecto(i);
+}
 const datosMed = m => `<p class="et">Nombre de la caja</p><p class="dato">${nombreLargo(m)}</p><p class="et">Principio activo (lo que hace efecto)</p><p class="dato">${esc(capital(m.principios))}</p><p class="et">Dosis y forma</p><p class="dato">${nombreLargo({ nombre: m.dosisTexto })}${m.forma ? `, ${esc(m.forma)}` : ''}</p>`;
 function resultados(q) {
   if (!q || q.trim().length < 2) return '';
@@ -227,6 +267,7 @@ function avisosBotiquin() {
 function avisosAlta(b) {
   const nuevo = { id: b.itemId ?? 'nuevo', med: b.med }, todos = [...s.items.filter(i => i.id !== b.itemId), nuevo], con = xs => xs.filter(i => i !== nuevo).map(i => nombreLargo(i.med)).join(' y '), v = [];
   if (S.alergiasDe(b.med, s.perfil.alergias).length) v.push({ tipo: 'mal', serio: true, t: 'ALERGIA', x: `Has anotado alergia a ${esc(S.alergiasDe(b.med, s.perfil.alergias).join(', '))}. No la tomes sin hablar con tu médico.` });
+  if (['revocada', 'suspendida'].includes(b.med.estado)) v.push({ tipo: 'mal', serio: true, t: b.med.estado === 'revocada' ? 'Ya no está autorizada' : 'Autorización suspendida', x: 'Lo dice la lista oficial (CIMA). Habla con tu médico o farmacéutico antes de tomarla.' });
   if (S.estadoCaducidad(b.caducidad).estado === 'caducado') v.push({ tipo: 'mal', t: 'CADUCADA', x: 'No la tomes. Llévala a la farmacia.' });
   for (const d of S.duplicidades(todos)) if (d.items.includes(nuevo)) v.push({ tipo: 'mal', serio: true, t: 'Puede que ya la tomes', x: `${con(d.items)} también lleva ${esc(d.principio)}. Tomar las dos puede ser demasiado.` });
   for (const r of S.interacciones(todos, INTERACCIONES)) if (r.items.includes(nuevo)) v.push({ tipo: r.grave ? 'mal' : 'ojo', serio: r.grave, t: `Cuidado con ${con(r.items)}`, x: esc(r.texto) });
@@ -281,16 +322,16 @@ setInterval(() => {
 
 /* ---------- Voz ---------- */
 let voz = null;
-function pararVoz() { voz = null; globalThis.speechSynthesis?.cancel(); reco?.abort(); reco = null; }
-function leerVoz(id) {
-  const m = item(id).med, n = m.info, sy = globalThis.speechSynthesis;
-  if (!sy) return $('#voz-est').textContent = 'Este aparato no puede leer en voz alta.';
-  if (voz) { pararVoz(); $('#b-pausa').hidden = true; $('#b-voz span').textContent = 'Leer en voz alta'; return; }
-  sy.cancel(); const yo = voz = {};
-  const partes = [`${m.nombre}. Lleva ${m.principios.join(' y ')}.`, `Para qué sirve. ${n.para}`, `Cómo se suele tomar. ${n.como}`, `Cuidado. ${n.cuidado}`, `Cuándo consultar. ${n.consultar}`];
-  partes.forEach((x, k) => { const u = new SpeechSynthesisUtterance(x); u.lang = 'es-ES'; u.rate = s.ajustes.voz;
-    if (k === partes.length - 1) u.onend = () => { if (voz === yo) { voz = null; $('#b-pausa')?.setAttribute('hidden', ''); if ($('#b-voz')) $('#b-voz span').textContent = 'Leer en voz alta'; } }; sy.speak(u); });
-  $('#b-voz span').textContent = 'Parar'; $('#b-pausa').hidden = false; $('#b-pausa span').textContent = 'Pausa';
+function pararVoz() { if (voz) { voz.b.querySelector('span').textContent = 'Leer en voz alta'; voz.pausa.hidden = true; } voz = null; globalThis.speechSynthesis?.cancel(); reco?.abort(); reco = null; }
+function leerVoz(d) {
+  const sy = globalThis.speechSynthesis, misma = voz?.d === d, [id, sec] = d.split('#'), i = item(id), n = i.med.info;
+  if (!sy) return dialogo('No puedo leer en voz alta', '<p>Este aparato no tiene voz. Pide a alguien que te lo lea.</p>', btn('cerrar', 'Entendido', { cls: 'pri' }));
+  pararVoz(); if (misma) return;
+  const partes = sec ? paraVoz(i.prospecto.secciones.find(x => x.seccion === sec))
+    : [`${i.med.nombre}. Lleva ${i.med.principios.join(' y ')}.`, `Para qué sirve. ${n.para}`, `Cómo se suele tomar. ${n.como}`, `Cuidado. ${n.cuidado}`, `Cuándo consultar. ${n.consultar}`];
+  const b = $(`[data-act=leervoz][data-d="${CSS.escape(d)}"]`), yo = voz = { d, b, pausa: b.nextElementSibling };
+  partes.forEach((x, k) => { const u = new SpeechSynthesisUtterance(x); u.lang = 'es-ES'; u.rate = s.ajustes.voz; if (k === partes.length - 1) u.onend = () => { if (voz === yo) pararVoz(); }; sy.speak(u); });
+  b.querySelector('span').textContent = 'Parar'; yo.pausa.hidden = false; yo.pausa.querySelector('span').textContent = 'Pausa';
 }
 let reco = null;
 function dictar(destino) {
@@ -385,10 +426,18 @@ const ACC = {
   },
   borrar(d) { dialogo('¿Quitar esta medicina?', `<p><strong>${nombreLargo(item(d).med)}</strong></p><p>Dejará de avisarte. No dejes un tratamiento sin hablar con tu médico.</p>`, btn('cerrar', 'No, dejarla', { cls: 'pri' }) + btn('borrarsi', 'Sí, quitarla', { cls: 'mal', d })); },
   borrarsi(d) { const ps = s.pautas.filter(p => p.itemId === d).map(p => p.id); s.items = s.items.filter(i => i.id !== d); s.pautas = s.pautas.filter(p => p.itemId !== d); for (const k of Object.keys(s.registros)) if (ps.includes(k.split('|')[0])) delete s.registros[k]; salvar(); cerrar(); ui.anotado = null; ir('medicinas', null, { raiz: true }); decir('Medicina quitada'); },
-  leervoz: leerVoz, pausa() { const y = speechSynthesis; if (y.paused) y.resume(); else y.pause(); $('#b-pausa span').textContent = $('#b-pausa span').textContent === 'Pausa' ? 'Seguir leyendo' : 'Pausa'; },
+  leervoz: leerVoz, pausa() { if (!voz) return; const t = voz.pausa.querySelector('span'), seguir = t.textContent !== 'Pausa'; if (seguir) speechSynthesis.resume(); else speechSynthesis.pause(); t.textContent = seguir ? 'Pausa' : 'Seguir leyendo'; },
+  traer: traerProspecto,
   preguntar(d) {
-    const m = item(d).med, n = m.info, k = intencion($('#duda').value), no = 'No tengo ese dato comprobado. Pregunta a tu farmacéutico.';
-    const r = !n ? no : { somnolencia: n.sueno ? 'Sí, puede dar sueño. No conduzcas si te adormila.' : 'No tengo un aviso de sueño para esta medicina, pero cada persona es distinta. Si te notas adormilado, no conduzcas y consulta.', comida: n.comida, partir: n.partir ?? 'No la partas sin preguntar antes en la farmacia.', sol: n.sol ? 'Sí, ten cuidado con el sol. La piel se quema antes.' : null, nevera: n.nevera, paraQue: n.para }[k] ?? no;
+    const m = item(d).med, n = m.info, k = intencion($('#duda').value);
+    if (!n) {
+      const p = item(d).prospecto, { trozos, mas } = preguntarProspecto(p, $('#duda').value, k);
+      $('#respuesta').innerHTML = !p ? aviso('ojo', 'Aún no tengo el prospecto', 'Pregunta a tu farmacéutico.') : trozos.length ? `<h3>Esto dice el prospecto oficial</h3>${trozos.map(t => `<blockquote>${t.contexto.map(c => `<p><strong>${esc(c)}</strong></p>`).join('')}<p>${unida(t.x)}</p><p>Parte: ${TITULOS[t.seccion]}</p></blockquote>`).join('')}${mas ? '<p>Hay más. Abre esa parte del prospecto para leerlo entero.</p>' : ''}<p>Si no te queda claro, pregunta a tu farmacéutico.</p>`
+        : aviso('info', 'No lo encuentro en el prospecto', 'Eso no significa que no haya problema. Pregunta a tu farmacéutico.');
+      return;
+    }
+    const no = 'No tengo ese dato comprobado. Pregunta a tu farmacéutico.';
+    const r = { somnolencia: n.sueno ? 'Sí, puede dar sueño. No conduzcas si te adormila.' : 'No tengo un aviso de sueño para esta medicina, pero cada persona es distinta. Si te notas adormilado, no conduzcas y consulta.', comida: n.comida, partir: n.partir ?? 'No la partas sin preguntar antes en la farmacia.', sol: n.sol ? 'Sí, ten cuidado con el sol. La piel se quema antes.' : null, nevera: n.nevera, paraQue: n.para }[k] ?? no;
     $('#respuesta').innerHTML = aviso('info', esc(m.nombre), esc(r));
   },
   consentir() { const c = $('#contacto').value.trim(); if (!c) { $('#err').textContent = 'Escribe quién será.'; return $('#contacto').focus(); } dialogo(`¿Dar permiso a ${esc(c)}?`, '<p>Podrá ver tus medicinas y si las has tomado. No podrá cambiar nada. Puedes quitar el permiso cuando quieras.</p>', btn('consentirsi', 'Sí, doy permiso', { cls: 'pri', d: c }) + btn('cerrar', 'No')); },
@@ -442,7 +491,7 @@ document.addEventListener('submit', e => {
 
 /* ---------- Arranque ---------- */
 try {
-  const r = await abrir(); s = r.estado ?? ejemplo(); if (!r.estado) salvar();
+  const r = await abrir(); s = r.estado ?? ejemplo(); if (!r.estado) salvar(); else if (s.demo && !s.muestra) { conMuestra(s); salvar(); }
 } catch (e) {
   // Datos ilegibles o navegador sin almacén: nunca se sobrescribe lo guardado.
   persistente = false; s = ejemplo();

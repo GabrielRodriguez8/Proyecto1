@@ -14,7 +14,11 @@ Marcado: comprobado de forma automática en este prototipo. Sin marcar: pendient
 - [ ] Grabaciones de personas mayores con televisión de fondo
 - [ ] Umbrales de luz, nitidez y OCR calibrados con esas fotos
 - [x] CIMA real: código inexistente, varios principios activos y dosis combinada (`test/fixtures/`, 7 fichas)
-- [ ] CIMA real: medicinas anuladas o no comercializadas (**ahora no se avisa**) y muestra amplia de fichas
+- [x] CIMA real: medicina suspendida (ranitidina), con aviso y confirmación
+- [x] Prospecto: texto idéntico al original en 4 medicinas
+- [ ] La misma comparación en al menos 200 prospectos
+- [ ] Preguntas frecuentes sobre 50 medicinas, revisadas por un farmacéutico: que no falte el fragmento importante
+- [ ] Aviso de medicinas no comercializadas o con problemas de suministro
 
 ## Validación clínica
 

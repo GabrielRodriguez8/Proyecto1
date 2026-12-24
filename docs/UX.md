@@ -50,7 +50,9 @@ En ámbar **no hay opción preseleccionada** y el botón destacado es "Ninguno, 
 Orden: caducada (si procede) · foto · nombre de la caja · principio activo · dosis · resumen de 10 segundos con "Leer en voz alta" · avisos · cuatro bloques · pregunta · tu caja · fuente y fecha.
 
 - Bloques: "Para qué sirve", "Cómo se suele tomar", "Cuidado con…", "Cuándo consultar".
-- Sin texto revisado: "No tenemos una explicación comprobada de esta medicina."
+- Medicina de CIMA: el prospecto oficial en seis partes plegables, cada una con "Leer en voz alta". "Para qué sirve" aparece abierta.
+- En "Cómo se toma": "Las cantidades de este texto son generales. La tuya es la que te dio tu médico."
+- Suspendida o revocada: "Habla con tu médico o farmacéutico antes de tomarla. No la dejes por tu cuenta."
 - Pregunta sin respuesta comprobada: "No tengo ese dato comprobado. Pregunta a tu farmacéutico."
 
 ## 4. Familia

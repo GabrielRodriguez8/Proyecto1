@@ -1,9 +1,10 @@
 // Servidor mínimo sin dependencias: sirve la app y hace de puente con CIMA.
-// Por aquí solo pasa el código nacional: ni nombres, ni pautas, ni ningún dato de la persona.
+// Por aquí solo pasa el código nacional o el número de registro: ni nombres, ni pautas, ni ningún dato de la persona.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { montarProspecto } from './public/core/prospecto.js';
 
 const RAIZ = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
@@ -13,10 +14,26 @@ const CABECERAS = {
 };
 const cache = new Map(), DIA = 864e5;
 
+const pedir = ruta => fetch('https://cima.aemps.es/cima/rest/' + ruta, { signal: AbortSignal.timeout(7000), headers: { Accept: 'application/json' } });
+
+/** Prospecto ya convertido a texto literal: ni HTML ajeno ni imágenes llegan a la app. */
+async function prospecto(n) {
+  const c = cache.get('p' + n);
+  if (c && Date.now() - c.t < DIA) return c;
+  const [m, s] = await Promise.all([pedir(`medicamento?nregistro=${n}`), pedir(`docSegmentado/contenido/2?nregistro=${n}`)]);
+  if (!m.ok || !s.ok) throw new Error('CIMA no disponible');
+  const [tm, ts] = [await m.text(), await s.text()];
+  const p = montarProspecto(tm.trim() ? JSON.parse(tm) : null, ts.trim() ? JSON.parse(ts) : null, new Date().toISOString());
+  const v = { t: Date.now(), estado: p ? 200 : 404, cuerpo: JSON.stringify(p ?? { encontrado: false }) };
+  if (cache.size > 5000) cache.clear();
+  cache.set('p' + n, v);
+  return v;
+}
+
 async function cima(cn) {
   const c = cache.get(cn);
   if (c && Date.now() - c.t < DIA) return c;
-  const r = await fetch(`https://cima.aemps.es/cima/rest/medicamento?cn=${cn}`, { signal: AbortSignal.timeout(7000), headers: { Accept: 'application/json' } });
+  const r = await pedir(`medicamento?cn=${cn}`);
   const texto = await r.text();
   let v;
   if (r.status === 404 || r.status === 204 || (r.ok && !texto.trim())) v = { t: Date.now(), estado: 404, cuerpo: '{"encontrado":false}' };
@@ -35,6 +52,11 @@ export const servidor = createServer(async (q, r) => {
     const cn = ruta.match(/^\/api\/cima\/cn\/(\d{6})$/)?.[1];
     if (cn) {
       try { const c = await cima(cn); return enviar(c.estado, c.cuerpo); }
+      catch { return enviar(502, '{"error":"cima_no_disponible"}'); }
+    }
+    const reg = ruta.match(/^\/api\/cima\/prospecto\/(\d{4,12})$/)?.[1];
+    if (reg) {
+      try { const c = await prospecto(reg); return enviar(c.estado, c.cuerpo); }
       catch { return enviar(502, '{"error":"cima_no_disponible"}'); }
     }
     if (ruta.startsWith('/api/')) return enviar(404, '{}');

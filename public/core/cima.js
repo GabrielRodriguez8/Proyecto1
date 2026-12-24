@@ -1,5 +1,6 @@
 // Convierte la respuesta de CIMA en nuestro modelo. Lo que CIMA no diga se queda vacío: no se rellena.
 import { dosisEnTexto, normalizar } from './texto.js';
+import { estadoCima } from './prospecto.js';
 
 const FAMILIAS = [['J01C', 'penicilinas'], ['M01A', 'antiinflamatorios']]; // Grupos ATC para avisar de alergias.
 function forma(d) {
@@ -21,9 +22,19 @@ export function desdeCima(d, cn, consultado) {
   return {
     id: 'cima-' + (cn ?? d.nregistro), cn: cn ? String(cn) : null, nombre: d.nombre, principios,
     dosisTexto: d.dosis ? String(d.dosis) : 'Míralo en la caja', dosis: principios.length === 1 && dosis.length === 1 && !dosis[0].ambigua ? dosis[0] : null,
-    forma: forma(d), envase: null, generico: normalizar(d.nombre).startsWith(principios[0].split(' ')[0]), familias: FAMILIAS.filter(([c]) => atc.some(a => a?.startsWith(c))).map(([, f]) => f), info: null, conduc: d.conduc === true,
+    forma: forma(d), envase: null, generico: normalizar(d.nombre).startsWith(principios[0].split(' ')[0]), familias: FAMILIAS.filter(([c]) => atc.some(a => a?.startsWith(c))).map(([, f]) => f), info: null, conduc: d.conduc === true, estado: estadoCima(d.estado),
     fuente: { tipo: 'cima', nregistro: d.nregistro, consultado, prospecto: enlace(doc(2)?.urlHtml ?? doc(2)?.url), fechaProspecto: doc(2)?.fecha ?? null },
   };
+}
+
+/** Prospecto oficial en texto literal, o null si CIMA no lo tiene por secciones. */
+export async function pedirProspecto(nregistro) {
+  const r = await fetch(`api/cima/prospecto/${nregistro}`, { signal: AbortSignal.timeout(16000) });
+  if (r.status === 404 && (await r.json().catch(() => null))?.encontrado === false) return null;
+  if (!r.ok) throw new Error('cima ' + r.status);
+  const p = await r.json();
+  if (p?.nregistro !== nregistro || !Array.isArray(p.secciones)) throw new Error('prospecto de otra medicina');
+  return p;
 }
 
 export async function pedirCima(cn) {

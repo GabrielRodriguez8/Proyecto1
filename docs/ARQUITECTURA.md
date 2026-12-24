@@ -65,7 +65,23 @@ Reglas que no se negocian (cada una tiene prueba en `test/`):
 - Posponer: 15 minutos cada vez, 60 como máximo y nunca más allá de la siguiente toma.
 - Los límites de `LIMITES` son organizativos. Debe validarlos un farmacéutico.
 
-## Explicación del prospecto (siguiente fase)
+## Prospecto oficial (hecho)
+
+```
+ ficha ─► servidor ─► CIMA docSegmentado ─► texto literal por partes ─► copia cifrada en el aparato
+                                                    │
+              preguntas ◄── fragmentos literales ◄──┘
+```
+
+- **No se resume ni se reescribe.** Una prueba compara el resultado letra por letra con el HTML de CIMA en cuatro prospectos reales.
+- Las tablas y los dibujos no se convierten: se señala que están ahí y se enlaza el original. Una tabla de dosis en texto corrido separa la cifra de su indicación.
+- Los superíndices se conservan (10⁶, m²) y la cifra no se separa de su unidad.
+- Al preguntar, un punto de una lista se muestra siempre con su encabezado: "si está embarazada" sin "No tome este medicamento" diría otra cosa.
+- "No lo encuentro" va siempre con "eso no significa que no haya problema".
+- Se renueva cada 7 días al abrir la ficha. Si hay versión nueva, avisa durante 30 días. Si no hay red, queda la copia guardada.
+- El mismo paso actualiza si la medicina está suspendida o revocada.
+
+## Resumen del prospecto con LLM (siguiente fase)
 
 ```
  prospecto oficial por secciones ─► LLM con salida estructurada ─► validar esquema
@@ -76,12 +92,12 @@ El LLM nunca identifica el medicamento, nunca escribe dosis de la persona y nunc
 
 ## Sin conexión
 
-Todo lo guardado (medicinas, resumen, agenda, hoja médica) está en el aparato. Solo necesita red consultar un código nuevo. Si falla, lo dice; no aproxima.
+Todo lo guardado (medicinas, resumen, agenda, hoja médica) está en el aparato. Solo necesita red consultar un código nuevo o renovar un prospecto. Si falla, lo dice; no aproxima.
 
 ## Privacidad
 
 - Datos cifrados con AES-GCM; la clave no se puede exportar. En nativo irá al Keychain/Keystore.
-- Al servidor solo llega el código nacional de seis cifras. Las fotos no salen del aparato y se guardan sin metadatos.
+- Al servidor solo llega el código nacional o el número de registro. Las preguntas se resuelven en el aparato. Las fotos no salen del aparato y se guardan sin metadatos.
 - El modo familia necesitará cifrado de extremo a extremo, enlace revocable con caducidad y registro de accesos.
 - La notificación del sistema no nombra la medicina.
 
@@ -92,7 +108,7 @@ Son datos de salud (artículo 9 del RGPD): hace falta consentimiento explícito 
 ## Orden de trabajo
 
 1. Probar con 5 a 8 personas mayores este prototipo, antes de añadir nada.
-2. Mostrar las secciones literales del prospecto oficial (`docSegmentado` de CIMA) y avisar de medicinas anuladas.
+2. Pautas que cambian cada día (anticoagulantes) y tomas "si hace falta".
 3. Empaquetar con Capacitor: alarmas nativas, ML Kit para código y OCR.
 4. Calibrar umbrales con fotos reales.
 5. Resúmenes de prospecto revisados.
